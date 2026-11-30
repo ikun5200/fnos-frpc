@@ -443,7 +443,9 @@
       {
         label: '今日流量', icon: 'down',
         value: fmtBytes(sum.trafficIn),
-        sub: `上行 ${fmtBytes(sum.trafficOut)}${sum.trafficIn === 0 && sum.trafficOut === 0 ? ' · 需配置 frps 面板' : ''}`,
+        sub: sum.proxies === 0
+          ? '还没有代理'
+          : `上行 ${fmtBytes(sum.trafficOut)}${sum.trafficIn === 0 && sum.trafficOut === 0 ? ' · 需配置 frps 面板' : ''}`,
       },
       {
         label: '当前连接', icon: 'up',

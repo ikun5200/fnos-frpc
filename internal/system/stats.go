@@ -57,6 +57,16 @@ func Read(dataDir string) Stats {
 	mu.Lock()
 	defer mu.Unlock()
 
+	// First call has no baseline: take a short sample so the UI does not
+	// flash 0% CPU until the next poll.
+	if !hasPrev {
+		prevCPU = readCPU()
+		prevNet = readNet()
+		prevTime = time.Now()
+		time.Sleep(250 * time.Millisecond)
+		hasPrev = true
+	}
+
 	now := time.Now()
 	st := Stats{Time: now, Platform: platform(), Arch: archName()}
 	st.Hostname, _ = os.Hostname()
