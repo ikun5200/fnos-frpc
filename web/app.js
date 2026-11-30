@@ -53,7 +53,7 @@
     const s = fmtBytes(n);
     const i = s.lastIndexOf(' ');
     if (i < 0) return esc(s);
-    return `${esc(s.slice(0, i))}<span class="unit">${esc(s.slice(i + 1))}</span>`;
+    return `${esc(s.slice(0, i))}<span class="unit"> ${esc(s.slice(i + 1))}</span>`;
   }
 
   function fmtDuration(sec) {
@@ -96,7 +96,6 @@
     logsLevel: 'all',
     logsQuery: '',
     follow: true,
-    sparks: { cpu: [], mem: [], rx: [], tx: [] },
     config: { nodeId: null, text: '' },
     busy: false,
     pollTimer: null,
@@ -243,24 +242,9 @@
   /* ---------------- 数据轮询 ---------------- */
   async function loadState() {
     S.data = await api('/api/state');
-    pushSparks();
     applyTheme();
     renderChrome();
     render();
-  }
-
-  function pushSparks() {
-    const sys = S.data?.system;
-    if (!sys) return;
-    const push = (k, v) => {
-      const arr = S.sparks[k];
-      arr.push(v);
-      if (arr.length > 40) arr.shift();
-    };
-    push('cpu', sys.cpuPercent || 0);
-    push('mem', sys.memTotal ? (sys.memUsed / sys.memTotal) * 100 : 0);
-    push('rx', sys.netRxRate || 0);
-    push('tx', sys.netTxRate || 0);
   }
 
   function startPoll() {
@@ -269,7 +253,6 @@
       if (!S.authed || document.hidden) return;
       try {
         S.data = await api('/api/state');
-        pushSparks();
         renderChrome();
         render();
       } catch { /* 网络抖动忽略，下次再试 */ }
@@ -422,15 +405,6 @@
   }
 
   /* ---------------- 概览 ---------------- */
-  function sparkline(values, color, height = 26) {
-    if (!values || values.length < 2) return `<svg viewBox="0 0 100 ${height}" preserveAspectRatio="none" style="width:100%;height:${height}px"><line x1="0" y1="${height - 1}" x2="100" y2="${height - 1}" stroke="var(--border)" stroke-width="1"/></svg>`;
-    const max = Math.max(...values, 1);
-    const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${height - 2 - (v / max) * (height - 4)}`).join(' ');
-    return `<svg viewBox="0 0 100 ${height}" preserveAspectRatio="none" style="width:100%;height:${height}px">
-      <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-    </svg>`;
-  }
-
   function renderOverview() {
     const d = S.data;
     const sum = d.summary;
@@ -443,12 +417,12 @@
     const tiles = [
       {
         label: '运行节点', icon: 'nodes',
-        value: `${sum.running}<span class="unit">/ ${sum.nodes}</span>`,
+        value: `${sum.running}<span class="unit"> / ${sum.nodes}</span>`,
         sub: sum.nodes === 0 ? '还没有节点' : `${onlineNodes.filter((n) => n.runtime.phase === 'connected').length} 个已连上 frps`,
       },
       {
         label: '代理在线', icon: 'spark',
-        value: `${sum.online}<span class="unit">/ ${sum.proxies}</span>`,
+        value: `${sum.online}<span class="unit"> / ${sum.proxies}</span>`,
         sub: sum.proxyErrors > 0 ? `${sum.proxyErrors} 个启动失败` : '全部正常',
       },
       {
@@ -482,7 +456,7 @@
             <div class="mini">
               <div class="mini-label"><span>CPU</span><span>${sys.cpuCores ? `${sys.cpuCores} 核` : ''}</span></div>
               <div class="mini-value">${(sys.cpuPercent || 0).toFixed(1)}<small>%</small></div>
-              ${sparkline(S.sparks.cpu, 'var(--primary)')}
+              <div class="bar ${(sys.cpuPercent || 0) > 90 ? 'danger' : (sys.cpuPercent || 0) > 75 ? 'warn' : ''}"><i style="width:${Math.min(100, sys.cpuPercent || 0)}%"></i></div>
             </div>
             <div class="mini">
               <div class="mini-label"><span>内存</span><span>${fmtBytes(sys.memUsed)} / ${fmtBytes(sys.memTotal)}</span></div>
@@ -492,7 +466,7 @@
             <div class="mini">
               <div class="mini-label"><span>网络</span><span>↑${fmtRate(sys.netTxRate)}</span></div>
               <div class="mini-value">↓${fmtRate(sys.netRxRate)}</div>
-              ${sparkline(S.sparks.rx, 'var(--success)')}
+              <div class="mini-label"><span>累计</span><span>↓${fmtBytes(sys.netRxBytes)} ↑${fmtBytes(sys.netTxBytes)}</span></div>
             </div>
             <div class="mini">
               <div class="mini-label"><span>磁盘</span><span>${fmtBytes(sys.diskUsed)} / ${fmtBytes(sys.diskTotal)}</span></div>

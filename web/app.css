@@ -469,7 +469,7 @@ input, select, textarea {
 .stat-value {
   display: flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 0;
   font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.03em;
