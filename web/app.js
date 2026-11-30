@@ -48,6 +48,14 @@
   }
   const fmtRate = (n) => `${fmtBytes(n)}/s`;
 
+  // 数值和单位分开渲染，让大数字对齐更稳。
+  function statBytes(n) {
+    const s = fmtBytes(n);
+    const i = s.lastIndexOf(' ');
+    if (i < 0) return esc(s);
+    return `${esc(s.slice(0, i))}<span class="unit">${esc(s.slice(i + 1))}</span>`;
+  }
+
   function fmtDuration(sec) {
     sec = Math.max(0, Math.floor(Number(sec) || 0));
     const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
@@ -185,7 +193,10 @@
     $('#boot').hidden = true;
     $('#app').hidden = true;
     $('#login').hidden = false;
-    setTimeout(() => $('#login input[name=password]')?.focus(), 80);
+    // 桌面端直接聚焦密码框；移动端不自动弹键盘。
+    if (window.matchMedia('(pointer: fine)').matches) {
+      setTimeout(() => $('#login input[name=password]')?.focus(), 80);
+    }
   }
 
   function showApp() {
@@ -432,20 +443,20 @@
     const tiles = [
       {
         label: '运行节点', icon: 'nodes',
-        value: `${sum.running}<small>/${sum.nodes}</small>`,
+        value: `${sum.running}<span class="unit">/ ${sum.nodes}</span>`,
         sub: sum.nodes === 0 ? '还没有节点' : `${onlineNodes.filter((n) => n.runtime.phase === 'connected').length} 个已连上 frps`,
       },
       {
         label: '代理在线', icon: 'spark',
-        value: `${sum.online}<small>/${sum.proxies}</small>`,
+        value: `${sum.online}<span class="unit">/ ${sum.proxies}</span>`,
         sub: sum.proxyErrors > 0 ? `${sum.proxyErrors} 个启动失败` : '全部正常',
       },
       {
         label: '今日流量', icon: 'down',
-        value: fmtBytes(sum.trafficIn),
+        value: statBytes(sum.trafficIn),
         sub: sum.proxies === 0
           ? '还没有代理'
-          : `上行 ${fmtBytes(sum.trafficOut)}${sum.trafficIn === 0 && sum.trafficOut === 0 ? ' · 需配置 frps 面板' : ''}`,
+          : `上行 ${fmtBytes(sum.trafficOut)}${!nodes.some((n) => n.dashURL) ? ' · 需配置 frps 面板' : ''}`,
       },
       {
         label: '当前连接', icon: 'up',
@@ -464,12 +475,12 @@
           </div>`).join('')}
       </div>
 
-      <div class="card" style="margin-top:12px">
+      <div class="card">
         <div class="card-head"><div class="card-title">NAS 状态</div><div class="card-actions tiny muted">${esc(sys.platform || '')} · ${esc(sys.arch || '')}</div></div>
         <div class="card-body">
           <div class="mini-grid">
             <div class="mini">
-              <div class="mini-label"><span>CPU</span><span>${(sys.cpuPercent || 0).toFixed(0)}%</span></div>
+              <div class="mini-label"><span>CPU</span><span>${sys.cpuCores ? `${sys.cpuCores} 核` : ''}</span></div>
               <div class="mini-value">${(sys.cpuPercent || 0).toFixed(1)}<small>%</small></div>
               ${sparkline(S.sparks.cpu, 'var(--primary)')}
             </div>
@@ -499,18 +510,20 @@
         </div>
       </div>
 
-      <div class="card" style="margin-top:12px">
+      <div class="card">
         <div class="card-head">
           <div class="card-title">节点</div>
-          <div class="card-actions"><button class="btn btn-sm" data-action="node-add">${icon('plus')}添加节点</button></div>
+          <div class="card-actions">
+            ${nodes.length ? `<button class="btn btn-sm" data-href="#/nodes">查看全部</button>` : ''}
+          </div>
         </div>
         <div class="card-body">
-          ${nodes.length ? `<div style="display:grid;gap:10px">${nodes.map(nodeCard).join('')}</div>` : emptyState('nodes', '还没有节点', '添加一个 frps 节点开始使用', 'node-add', '添加节点')}
+          ${nodes.length ? `<div class="node-list">${nodes.map((n) => nodeCard(n, true)).join('')}</div>` : emptyState('nodes', '还没有节点', '添加一个 frps 节点开始使用', 'node-add', '添加节点')}
         </div>
       </div>
 
-      <div class="card" style="margin-top:12px">
-        <div class="card-head"><div class="card-title">最近事件</div><div class="card-actions"><button class="icon-btn" data-href="#/settings" title="全部">${icon('more')}</button></div></div>
+      <div class="card">
+        <div class="card-head"><div class="card-title">最近事件</div></div>
         <div class="card-body">
           ${d.events.length ? d.events.slice(0, 8).map(eventRow).join('') : `<p class="tiny muted" style="margin:0">暂无事件</p>`}
         </div>
@@ -528,17 +541,17 @@
   }
 
   /* ---------------- 节点列表 ---------------- */
-  function nodeCard(n) {
+  function nodeCard(n, flat = false) {
     const rt = n.runtime || {};
     const ph = phaseInfo(rt);
     const states = n.proxyStates || [];
     const online = states.filter((p) => p.status === 'running').length;
     const total = (n.proxies || []).length;
     return `
-      <article class="card node-card" data-href="#/nodes/${encodeURIComponent(n.id)}">
+      <article class="card node-card${flat ? ' flat' : ''}" data-href="#/nodes/${encodeURIComponent(n.id)}">
         <div class="node-card-head">
-          <span class="dot ${ph.cls}" style="margin-top:7px"></span>
-          <div class="grow" style="min-width:0">
+          <span class="dot ${ph.cls}"></span>
+          <div class="grow">
             <div class="row wrap" style="gap:6px">
               <span class="node-name">${esc(n.name)}</span>
               ${n.note ? `<span class="badge">${esc(n.note)}</span>` : ''}
@@ -555,9 +568,10 @@
         <div class="node-meta">
           <span>代理 ${online}/${total} 在线</span>
           <span>${esc(ph.label)}</span>
-          ${rt.pid ? `<span>pid ${rt.pid}</span>` : ''}
-          ${n.dashURL && rt.dashOk ? `<span>今日 ↓${fmtBytes(rt.trafficIn)} ↑${fmtBytes(rt.trafficOut)}</span>` : ''}
-          ${rt.restarts > 0 ? `<span>已重启 ${rt.restarts} 次</span>` : ''}
+          ${n.dashURL && rt.dashOk
+            ? `<span>今日 ↓${fmtBytes(rt.trafficIn)} ↑${fmtBytes(rt.trafficOut)}</span>`
+            : rt.pid ? `<span>pid ${rt.pid}</span>` : ''}
+          ${rt.restarts > 0 ? `<span>重启 ${rt.restarts} 次</span>` : ''}
         </div>
         ${rt.lastError ? `<div class="tiny" style="color:var(--warn);word-break:break-word">${esc(rt.lastError)}</div>` : ''}
       </article>`;
@@ -566,7 +580,7 @@
   function renderNodes() {
     const nodes = S.data.nodes || [];
     return `
-      <div class="row" style="margin-bottom:12px">
+      <div class="row">
         <div class="tiny muted grow">共 ${nodes.length} 个节点，${nodes.filter((n) => n.runtime.process).length} 个运行中</div>
         <button class="btn btn-sm btn-primary" data-action="node-add">${icon('plus')}添加节点</button>
       </div>
@@ -589,7 +603,7 @@
       { id: 'settings', label: '设置' },
     ];
     return `
-      <div class="row" style="margin-bottom:10px">
+      <div class="row">
         <button class="icon-btn" data-href="#/nodes" aria-label="返回">${icon('back')}</button>
         <div class="grow row wrap" style="gap:8px;min-width:0">
           <span class="dot ${ph.cls}"></span>
@@ -602,7 +616,7 @@
           : `<button class="btn btn-sm btn-primary" data-action="node-start" data-id="${n.id}">启动</button>`}
       </div>
 
-      <div class="row wrap" style="gap:6px;margin-bottom:12px">
+      <div class="row wrap" style="gap:6px">
         <button class="btn btn-sm" data-action="node-reload" data-id="${n.id}">${icon('reload')}重载</button>
         <button class="btn btn-sm" data-action="node-restart" data-id="${n.id}">${icon('restart')}重启</button>
         <button class="btn btn-sm" data-action="node-edit" data-id="${n.id}">${icon('edit')}编辑</button>
@@ -625,12 +639,12 @@
     (n.proxyStates || []).forEach((p) => { states[p.name] = p; });
     const list = n.proxies || [];
     return `
-      <div class="row" style="margin-bottom:10px">
+      <div class="row">
         <div class="tiny muted grow">${list.filter((p) => p.enabled).length}/${list.length} 个已启用</div>
         <button class="btn btn-sm btn-primary" data-action="proxy-add" data-id="${n.id}">${icon('plus')}添加代理</button>
       </div>
       <div class="card">
-        <div class="card-body" style="padding-top:6px">
+        <div class="card-body" style="padding-top:8px">
           ${list.length ? list.map((p) => proxyRow(n, p, states[p.name])).join('') : emptyState('logs', '还没有代理', '添加一条 TCP 或 HTTP 穿透规则', 'proxy-add', '添加代理')}
         </div>
       </div>
@@ -647,24 +661,22 @@
 
   function proxyRow(n, p, st) {
     const s = proxyStatus(st ? st.status : p.enabled ? 'waiting' : 'disabled');
-    const traffic = st && (st.todayIn || st.todayOut)
-      ? `<span class="tiny muted nowrap">↓${fmtBytes(st.todayIn)} ↑${fmtBytes(st.todayOut)}</span>` : '';
-    const conns = st && st.curConns > 0 ? `<span class="badge badge-primary">${st.curConns} 连接</span>` : '';
+    const meta = [{ text: s.label, cls: s.cls }];
+    if (st && (st.todayIn || st.todayOut)) meta.push({ text: `↓${fmtBytes(st.todayIn)} ↑${fmtBytes(st.todayOut)}` });
+    if (st && st.curConns > 0) meta.push({ text: `${st.curConns} 个连接` });
     return `
       <div class="proxy-row" data-action="proxy-edit" data-id="${n.id}" data-pid="${p.id}">
         <span class="dot ${s.cls}" title="${esc(s.label)}"></span>
         <div class="proxy-main">
           <div class="proxy-name">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span>
+            <span class="name">${esc(p.name)}</span>
             <span class="badge badge-type">${esc(p.type)}</span>
-            ${p.enabled ? '' : '<span class="badge">已停用</span>'}
-            ${conns}
           </div>
           <div class="proxy-sub">${esc(proxyDestination(p))}</div>
-          ${st && st.err ? `<div class="tiny" style="color:var(--danger);word-break:break-word">${esc(st.err)}</div>` : ''}
+          ${meta.length ? `<div class="proxy-meta">${meta.map((m) => `<span class="${m.cls ? `state-${m.cls}` : ''}">${esc(m.text)}</span>`).join('')}</div>` : ''}
+          ${st && st.err ? `<div class="tiny" style="color:var(--danger);word-break:break-word;margin-top:3px">${esc(st.err)}</div>` : ''}
         </div>
         <div class="proxy-side">
-          ${traffic}
           <button class="sw ${p.enabled ? 'on' : ''}" data-action="proxy-toggle" data-id="${n.id}" data-pid="${p.id}" aria-label="启用/停用" role="switch" aria-checked="${p.enabled}"></button>
           <button class="icon-btn" data-action="proxy-edit" data-id="${n.id}" data-pid="${p.id}" aria-label="编辑">${icon('edit')}</button>
         </div>
@@ -709,7 +721,7 @@
           ${n.note ? `<div class="hr"></div><p class="tiny muted" style="margin:0">${esc(n.note)}</p>` : ''}
         </div>
       </div>
-      <div class="card" style="margin-top:12px">
+      <div class="card">
         <div class="card-head"><div class="card-title">诊断</div></div>
         <div class="card-body" style="display:grid;gap:8px">
           <div class="row wrap">
@@ -719,7 +731,7 @@
           <p class="tiny muted" style="margin:0">frpc 运行在 NAS 本机（host 网络），127.0.0.1 指向 NAS 自己。</p>
         </div>
       </div>
-      <div class="card" style="margin-top:12px">
+      <div class="card">
         <div class="card-body">
           <button class="btn btn-danger btn-block" data-action="node-delete" data-id="${n.id}">${icon('trash')}删除这个节点</button>
         </div>
@@ -856,7 +868,7 @@
     const cfg = S.data.settings;
     const d = S.data;
     return `
-      <form data-form="settings" autocomplete="off">
+      <form data-form="settings" class="settings-form" autocomplete="off">
         <div class="card">
           <div class="card-head"><div class="card-title">面板</div></div>
           <div class="card-body form-grid">
@@ -880,7 +892,7 @@
           </div>
         </div>
 
-        <div class="card" style="margin-top:12px">
+        <div class="card">
           <div class="card-head"><div class="card-title">日志</div><div class="card-actions tiny muted">清理周期 6 小时</div></div>
           <div class="card-body form-grid">
             <div class="grid-2">
@@ -899,7 +911,7 @@
           </div>
         </div>
 
-        <div class="card" style="margin-top:12px">
+        <div class="card">
           <div class="card-head"><div class="card-title">运行</div></div>
           <div class="card-body form-grid">
             <div class="grid-2">
@@ -921,7 +933,7 @@
           </div>
         </div>
 
-        <div class="card" style="margin-top:12px">
+        <div class="card">
           <div class="card-head"><div class="card-title">数据与备份</div></div>
           <div class="card-body form-grid">
             <div class="grid-2">
@@ -938,7 +950,7 @@
           </div>
         </div>
 
-        <div class="card" style="margin-top:12px">
+        <div class="card">
           <div class="card-head"><div class="card-title">frpc 版本</div><div class="card-actions"><span class="badge badge-primary">${esc(d.frpcVersion || '未知')}</span></div></div>
           <div class="card-body form-grid">
             <label class="field"><span class="field-label">下载加速前缀（留空直连 GitHub）</span>
@@ -955,7 +967,7 @@
           </div>
         </div>
 
-        <div class="card" style="margin-top:12px">
+        <div class="card">
           <div class="card-head"><div class="card-title">配置历史</div><div class="card-actions tiny muted">最近 ${cfg.historyKeep} 条</div></div>
           <div class="card-body" id="history-list">
             <p class="tiny muted" style="margin:0">加载中…</p>
@@ -963,7 +975,9 @@
         </div>
 
         <div class="sticky-actions">
-          <button type="submit" class="btn btn-primary" style="flex:1;height:44px">保存设置</button>
+          <div class="sticky-inner">
+            <button type="submit" class="btn btn-primary btn-block">保存设置</button>
+          </div>
         </div>
       </form>
     `;
@@ -983,7 +997,7 @@
       const list = res.history || [];
       box.innerHTML = list.length ? list.map((h) => `
         <div class="list-tile">
-          <div class="grow" style="min-width:0">
+          <div class="grow">
             <div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(h.reason)}</div>
             <div class="tiny muted">${new Date(h.time).toLocaleString('zh-CN')} · ${h.nodes} 节点 / ${h.proxies} 代理</div>
           </div>
@@ -1130,6 +1144,7 @@
             ${field('心跳超时（秒）', input('heartbeatTimeout', v.heartbeatTimeout ?? 90, 'type="number" inputmode="numeric" min="0" max="3600"'))}
           </div>
           ${toggle('tcpMux', v.tcpMux ?? true, 'TCP 多路复用')}
+          <p class="tiny" style="margin:-4px 0 0">关闭多路复用需要 frps 也关闭 <code>transport.tcpMux</code>，否则会登录失败。</p>
         </div></details>
 
         <details class="adv"><summary>管理接口与流量统计</summary><div class="adv-body">

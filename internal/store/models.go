@@ -1,6 +1,9 @@
 package store
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Proxy is a single frpc proxy entry.
 type Proxy struct {
@@ -197,4 +200,13 @@ func withDefaults(v Settings) Settings {
 		v.AdminPortBase = d.AdminPortBase
 	}
 	return v
+}
+
+// UnmarshalJSON applies sane defaults before decoding so API callers that omit
+// fields (notably the booleans) do not end up with TLS/mux silently disabled.
+func (n *Node) UnmarshalJSON(b []byte) error {
+	type alias Node
+	def := DefaultNode()
+	*n = Node(def)
+	return json.Unmarshal(b, (*alias)(n))
 }
