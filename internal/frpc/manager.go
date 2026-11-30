@@ -50,13 +50,14 @@ type instance struct {
 
 // Manager supervises one frpc process per node.
 type Manager struct {
-	st      *store.Store
-	logs    *Logs
-	mu      sync.Mutex
-	insts   map[string]*instance
-	runtime map[string]*Runtime
-	binPath string
-	stop    chan struct{}
+	st        *store.Store
+	logs      *Logs
+	mu        sync.Mutex
+	upgradeMu sync.Mutex
+	insts     map[string]*instance
+	runtime   map[string]*Runtime
+	binPath   string
+	stop      chan struct{}
 }
 
 // NewManager builds a manager and resolves the frpc binary.

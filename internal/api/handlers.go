@@ -609,7 +609,12 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 || limit > 1500 {
 		limit = 500
 	}
-	lines := s.mgr.Logs().Ring(nodeID, limit)
+	var lines []frpc.LogLine
+	if nodeID == "" {
+		lines = s.mgr.Logs().RingAll(limit)
+	} else {
+		lines = s.mgr.Logs().Ring(nodeID, limit)
+	}
 	if len(lines) == 0 && nodeID != "" {
 		raw := frpc.TailFile(s.mgr.LogPath(nodeID), limit)
 		lines = frpc.ParseLines(nodeID, raw)

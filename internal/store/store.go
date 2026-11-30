@@ -62,34 +62,9 @@ func Open(dir, initialPassword string) (*Store, error) {
 	if err := json.Unmarshal(b, &s.snap); err != nil {
 		return nil, fmt.Errorf("state.json 损坏: %w", err)
 	}
-	// Backfill defaults for newly added settings.
-	def := DefaultSettings()
-	if s.snap.Settings.PollIntervalSec <= 0 {
-		s.snap.Settings.PollIntervalSec = def.PollIntervalSec
-	}
-	if s.snap.Settings.LogRetentionDays <= 0 {
-		s.snap.Settings.LogRetentionDays = def.LogRetentionDays
-	}
-	if s.snap.Settings.AdminPortBase == 0 {
-		s.snap.Settings.AdminPortBase = def.AdminPortBase
-	}
-	if s.snap.Settings.SessionHours == 0 {
-		s.snap.Settings.SessionHours = def.SessionHours
-	}
-	if s.snap.Settings.StopTimeoutSec == 0 {
-		s.snap.Settings.StopTimeoutSec = def.StopTimeoutSec
-	}
-	if s.snap.Settings.HistoryKeep == 0 {
-		s.snap.Settings.HistoryKeep = def.HistoryKeep
-	}
-	if s.snap.Settings.FrpcLogMaxMB == 0 {
-		s.snap.Settings.FrpcLogMaxMB = def.FrpcLogMaxMB
-	}
-	if s.snap.Settings.FrpcLogLevel == "" {
-		s.snap.Settings.FrpcLogLevel = def.FrpcLogLevel
-	}
-	if s.snap.Nodes == nil {
-		s.snap.Nodes = []Node{}
+	s.snap.Settings = withDefaults(s.snap.Settings)
+	if s.snap.Settings.Theme == "" {
+		s.snap.Settings.Theme = "auto"
 	}
 	for i := range s.snap.Nodes {
 		s.snap.Nodes[i].normalize()
@@ -122,6 +97,9 @@ func (n *Node) normalize() {
 	for i := range n.Proxies {
 		if n.Proxies[i].LocalIP == "" {
 			n.Proxies[i].LocalIP = "127.0.0.1"
+		}
+		if n.Proxies[i].ID == "" {
+			n.Proxies[i].ID = NewID(6)
 		}
 	}
 }
@@ -352,6 +330,7 @@ func (s *Store) ReplaceState(snap Snapshot) error {
 	if snap.Settings.PasswordHash == "" {
 		snap.Settings.PasswordHash = keep
 	}
+	snap.Settings = withDefaults(snap.Settings)
 	s.snap = snap
 	return s.save()
 }

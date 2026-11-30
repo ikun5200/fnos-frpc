@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -109,6 +110,21 @@ func (l *Logs) Ring(nodeID string, limit int) []LogLine {
 	out := make([]LogLine, limit)
 	copy(out, ring[len(ring)-limit:])
 	return out
+}
+
+// RingAll merges every node's ring buffer, oldest first.
+func (l *Logs) RingAll(limit int) []LogLine {
+	l.mu.RLock()
+	all := make([]LogLine, 0, 256)
+	for _, ring := range l.rings {
+		all = append(all, ring...)
+	}
+	l.mu.RUnlock()
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Time.Before(all[j].Time) })
+	if limit > 0 && len(all) > limit {
+		all = all[len(all)-limit:]
+	}
+	return all
 }
 
 // Subscribe returns a channel of live lines (all nodes).

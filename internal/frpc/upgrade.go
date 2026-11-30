@@ -88,8 +88,10 @@ func LatestRelease(ctx context.Context, mirror string) (*Release, error) {
 
 // Upgrade downloads the requested frp version (empty = latest) and swaps the binary.
 func (m *Manager) Upgrade(ctx context.Context, version string) (string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	// Serialise upgrades, but never hold the state mutex while downloading:
+	// the panel must stay responsive during the download.
+	m.upgradeMu.Lock()
+	defer m.upgradeMu.Unlock()
 
 	s := m.st.Settings()
 	if version == "" {
@@ -176,16 +178,22 @@ func (m *Manager) Upgrade(ctx context.Context, version string) (string, error) {
 	}
 	os.RemoveAll(tmpDir)
 	_ = os.WriteFile(filepath.Join(m.st.Dir(), "bin", "VERSION"), []byte(newVer+"\n"), 0o644)
+
+	m.mu.Lock()
 	m.binPath = target
+	var restart []string
+	for id, inst := range m.insts {
+		if inst.desired {
+			restart = append(restart, id)
+		}
+	}
+	m.mu.Unlock()
 
 	// Restart running nodes so they pick up the new binary.
-	for _, n := range m.st.Nodes() {
-		inst := m.insts[n.ID]
-		if inst != nil && inst.desired {
-			go func(id string) {
-				_ = m.Restart(id)
-			}(n.ID)
-		}
+	for _, id := range restart {
+		go func(id string) {
+			_ = m.Restart(id)
+		}(id)
 	}
 	m.st.AddEvent("info", fmt.Sprintf("frpc 已升级到 %s", newVer))
 	return newVer, nil

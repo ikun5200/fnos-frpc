@@ -149,3 +149,52 @@ func DefaultNode() Node {
 		TLSEnable:         true,
 	}
 }
+
+// withDefaults fills zero values from DefaultSettings, keeping explicit values.
+func withDefaults(v Settings) Settings {
+	d := DefaultSettings()
+	if v.SiteName == "" {
+		v.SiteName = d.SiteName
+	}
+	switch v.Theme {
+	case "auto", "light", "dark":
+	default:
+		v.Theme = d.Theme
+	}
+	if v.SessionHours <= 0 {
+		v.SessionHours = d.SessionHours
+	}
+	if v.LoginMaxFail <= 0 {
+		v.LoginMaxFail = d.LoginMaxFail
+	}
+	if v.LoginLockMinutes <= 0 {
+		v.LoginLockMinutes = d.LoginLockMinutes
+	}
+	if v.LogRetentionDays <= 0 {
+		v.LogRetentionDays = d.LogRetentionDays
+	}
+	switch v.FrpcLogLevel {
+	case "trace", "debug", "info", "warn", "error":
+	default:
+		v.FrpcLogLevel = d.FrpcLogLevel
+	}
+	if v.FrpcLogMaxMB <= 0 {
+		v.FrpcLogMaxMB = d.FrpcLogMaxMB
+	}
+	if v.PollIntervalSec <= 0 {
+		v.PollIntervalSec = d.PollIntervalSec
+	}
+	if v.RestartBackoffSec <= 0 {
+		v.RestartBackoffSec = d.RestartBackoffSec
+	}
+	if v.StopTimeoutSec <= 0 {
+		v.StopTimeoutSec = d.StopTimeoutSec
+	}
+	if v.HistoryKeep <= 0 {
+		v.HistoryKeep = d.HistoryKeep
+	}
+	if v.AdminPortBase <= 0 {
+		v.AdminPortBase = d.AdminPortBase
+	}
+	return v
+}
