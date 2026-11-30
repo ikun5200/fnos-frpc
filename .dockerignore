@@ -1,0 +1,7 @@
+.git
+.github
+data
+*.log
+.DS_Store
+generated-images
+README.md

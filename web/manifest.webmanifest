@@ -1,0 +1,19 @@
+{
+  "name": "frpc 控制台",
+  "short_name": "frpc",
+  "description": "飞牛 NAS 上的 frpc 多实例管理面板",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f7fc",
+  "theme_color": "#2f6bff",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

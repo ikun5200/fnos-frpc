@@ -1,0 +1,22 @@
+services:
+  fnos-frpc:
+    image: ghcr.io/ikun5200/fnos-frpc:latest
+    container_name: fnos-frpc
+    network_mode: host          # frpc 需要直接访问 NAS 本机 127.0.0.1 上的服务
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      PANEL_PORT: "${PANEL_PORT:-7400}"
+      FRPC_DATA: /data
+      # 首次启动密码：留空则自动生成，写入 data/initial-password.txt
+      PANEL_PASSWORD: "${PANEL_PASSWORD:-}"
+    volumes:
+      - ./data:/data
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$${PANEL_PORT}/api/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
