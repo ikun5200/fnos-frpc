@@ -1077,7 +1077,7 @@ func (s *Server) handleNodeProbe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	services := probe.Scan(ctx, exclude)
 

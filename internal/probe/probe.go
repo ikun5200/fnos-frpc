@@ -81,6 +81,7 @@ var titleKnown = []struct {
 }{
 	{"飞牛", known{"飞牛 fnOS", "fnos"}},
 	{"fnos", known{"飞牛 fnOS", "fnos"}},
+	{"fn os", known{"飞牛 fnOS", "fnos"}},
 	{"jellyfin", known{"Jellyfin", "jellyfin"}},
 	{"emby", known{"Emby", "emby"}},
 	{"plex", known{"Plex", "plex"}},
@@ -131,7 +132,7 @@ func Scan(ctx context.Context, exclude map[int]bool) []Service {
 	}
 
 	out := make([]Service, len(targets))
-	sem := make(chan struct{}, 10)
+	sem := make(chan struct{}, 12)
 	var wg sync.WaitGroup
 	for i, l := range targets {
 		wg.Add(1)
@@ -211,7 +212,7 @@ func probeOne(ctx context.Context, l listener) Service {
 	if err != nil {
 		return svc // not reachable from this container
 	}
-	conn.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
+	conn.SetReadDeadline(time.Now().Add(180 * time.Millisecond))
 	buf := make([]byte, 256)
 	n, _ := conn.Read(buf)
 	conn.Close()
@@ -225,14 +226,20 @@ func probeOne(ctx context.Context, l listener) Service {
 		svc.Protocol, svc.Banner = "tcp", firstLine(banner, 80)
 	}
 
-	// HTTP first; fall back to HTTPS for TLS-only endpoints.
-	if title, server, ok := fetch(ctx, l.addr, l.port, false); ok {
+	// HTTP first; fall back to HTTPS for TLS-only endpoints and for servers
+	// that answer plain HTTP with "plain HTTP request was sent to HTTPS port".
+	httpTitle, httpServer, httpOK := fetch(ctx, l.addr, l.port, false)
+	plainTLS := strings.Contains(strings.ToLower(httpTitle), "plain http request")
+	if httpOK && httpTitle != "" && !plainTLS {
 		svc.Protocol = "http"
-		svc.Title, svc.Server = title, server
+		svc.Title, svc.Server = httpTitle, httpServer
 	} else if title, server, cn, days, ok := fetchTLS(ctx, l.addr, l.port); ok {
 		svc.Protocol = "https"
 		svc.Title, svc.Server = title, server
 		svc.CertCN, svc.CertDays = cn, days
+	} else if httpOK {
+		svc.Protocol = "http"
+		svc.Title, svc.Server = httpTitle, httpServer
 	} else if svc.Protocol == "" {
 		svc.Protocol = "tcp"
 	}
@@ -256,14 +263,15 @@ func fetch(ctx context.Context, addr string, port int, useTLS bool) (title, serv
 	}
 	req.Header.Set("User-Agent", "fnos-frpc-probe/1.0")
 	client := &http.Client{
-		Timeout: 1400 * time.Millisecond,
+		Timeout: 1200 * time.Millisecond,
 		Transport: &http.Transport{
 			DisableKeepAlives: true,
 			TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
 			DialContext:       (&net.Dialer{Timeout: 900 * time.Millisecond}).DialContext,
 		},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 2 {
+			// 只跟随同一主机内的跳转，避免把本机探测变成对外请求。
+			if len(via) >= 2 || req.URL.Hostname() != addr {
 				return http.ErrUseLastResponse
 			}
 			return nil
@@ -287,7 +295,7 @@ func fetchTLS(ctx context.Context, addr string, port int) (title, server, cn str
 		return "", "", "", 0, false
 	}
 	tc := tls.Client(raw, &tls.Config{InsecureSkipVerify: true, ServerName: addr})
-	tc.SetDeadline(time.Now().Add(1300 * time.Millisecond))
+	tc.SetDeadline(time.Now().Add(1200 * time.Millisecond))
 	if err := tc.HandshakeContext(ctx); err != nil {
 		tc.Close()
 		return "", "", "", 0, false
@@ -332,7 +340,23 @@ func firstLine(s string, max int) string {
 }
 
 func classify(svc *Service) {
-	text := strings.ToLower(strings.Join([]string{svc.Title, svc.Server, svc.Banner}, " "))
+	// 1. 标题里能认出的产品名优先
+	title := strings.ToLower(svc.Title)
+	for _, k := range titleKnown {
+		if strings.Contains(title, k.match) {
+			svc.Service, svc.SuggestName = k.label, k.slug
+			finalize(svc)
+			return
+		}
+	}
+	// 2. 有标题就先用标题，不要被 Server: nginx 抢走
+	if svc.Title != "" {
+		svc.Service, svc.SuggestName = svc.Title, "web"
+		finalize(svc)
+		return
+	}
+	// 3. 再看 Server / banner（nginx、OpenSSH 等）
+	text := strings.ToLower(svc.Server + " " + svc.Banner)
 	for _, k := range titleKnown {
 		if strings.Contains(text, k.match) {
 			svc.Service, svc.SuggestName = k.label, k.slug
@@ -340,14 +364,20 @@ func classify(svc *Service) {
 			return
 		}
 	}
+	// 4. 端口映射，最后按协议兜底
 	if k, ok := portKnown[svc.Port]; ok {
 		svc.Service, svc.SuggestName = k.label, k.slug
-	} else if svc.Protocol == "ssh" {
-		svc.Service, svc.SuggestName = "SSH", "ssh"
-	} else if svc.Title != "" {
-		svc.Service, svc.SuggestName = svc.Title, "web"
 	} else {
-		svc.Service, svc.SuggestName = "TCP 服务", "tcp"
+		switch svc.Protocol {
+		case "ssh":
+			svc.Service, svc.SuggestName = "SSH", "ssh"
+		case "https":
+			svc.Service, svc.SuggestName = "HTTPS 服务", "web"
+		case "http":
+			svc.Service, svc.SuggestName = "Web 服务", "web"
+		default:
+			svc.Service, svc.SuggestName = "TCP 服务", "tcp"
+		}
 	}
 	finalize(svc)
 }
