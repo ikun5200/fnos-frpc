@@ -54,6 +54,8 @@ type Manager struct {
 	logs      *Logs
 	mu        sync.Mutex
 	upgradeMu sync.Mutex
+	limitMu   sync.Mutex
+	limitHits map[string]time.Time
 	insts     map[string]*instance
 	runtime   map[string]*Runtime
 	binPath   string
@@ -64,9 +66,10 @@ type Manager struct {
 func NewManager(st *store.Store, logs *Logs) *Manager {
 	m := &Manager{
 		st: st, logs: logs,
-		insts:   map[string]*instance{},
-		runtime: map[string]*Runtime{},
-		stop:    make(chan struct{}),
+		insts:     map[string]*instance{},
+		runtime:   map[string]*Runtime{},
+		limitHits: map[string]time.Time{},
+		stop:      make(chan struct{}),
 	}
 	m.binPath = m.resolveBinary()
 	return m
@@ -556,6 +559,8 @@ func (m *Manager) pollOne(id string) {
 		}
 	}
 
+	m.enforceConnLimits(n, statuses)
+
 	// Disabled proxies never appear in frpc; add them as skipped for the UI.
 	for _, p := range n.Proxies {
 		if p.Enabled {
@@ -602,4 +607,51 @@ func (m *Manager) LogPath(id string) string {
 // ConfigPath is the generated config file of a node.
 func (m *Manager) ConfigPath(id string) string {
 	return filepath.Join(m.st.Dir(), "configs", id, "frpc.toml")
+}
+
+// enforceConnLimits watches per-proxy connection counts (from the frps
+// dashboard) and warns or disables a proxy when it exceeds its limit.
+func (m *Manager) enforceConnLimits(n store.Node, statuses []ProxyStatus) {
+	byName := make(map[string]int, len(statuses))
+	for _, ps := range statuses {
+		byName[ps.Name] = ps.CurConns
+	}
+	for _, p := range n.Proxies {
+		if p.MaxConns <= 0 {
+			continue
+		}
+		conns, ok := byName[p.Name]
+		if !ok || conns <= p.MaxConns {
+			continue
+		}
+		if p.OnConnLimit != "disable" {
+			// Warnings are throttled; auto-disable must act immediately.
+			key := n.ID + "/" + p.ID
+			m.limitMu.Lock()
+			recent := time.Since(m.limitHits[key]) < 5*time.Minute
+			if !recent {
+				m.limitHits[key] = time.Now()
+			}
+			m.limitMu.Unlock()
+			if recent {
+				continue
+			}
+		}
+
+		if p.OnConnLimit == "disable" {
+			m.st.AddEvent("error", fmt.Sprintf("代理 %s 连接数 %d 超过上限 %d，已自动停用", p.Name, conns, p.MaxConns))
+			if _, err := m.st.UpdateProxies(n.ID, func(list []store.Proxy) ([]store.Proxy, error) {
+				for i := range list {
+					if list[i].ID == p.ID {
+						list[i].Enabled = false
+					}
+				}
+				return list, nil
+			}); err == nil {
+				_ = m.Reload(n.ID)
+			}
+			continue
+		}
+		m.st.AddEvent("warn", fmt.Sprintf("代理 %s 连接数 %d 超过上限 %d（仅提醒）", p.Name, conns, p.MaxConns))
+	}
 }

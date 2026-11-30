@@ -23,6 +23,19 @@ type Proxy struct {
 	HostHeaderRewrite string   `json:"hostHeaderRewrite,omitempty"`
 	HTTPUser          string   `json:"httpUser,omitempty"`
 	HTTPPassword      string   `json:"httpPassword,omitempty"`
+
+	// 健康检查（tcp/udp，frp 原生）
+	HealthCheckType      string `json:"healthCheckType,omitempty"` // "" | tcp | http
+	HealthCheckPath      string `json:"healthCheckPath,omitempty"`
+	HealthCheckInterval  int    `json:"healthCheckInterval,omitempty"`
+	HealthCheckTimeout   int    `json:"healthCheckTimeout,omitempty"`
+	HealthCheckMaxFailed int    `json:"healthCheckMaxFailed,omitempty"`
+
+	// 限速与连接数
+	BandwidthLimit     string `json:"bandwidthLimit,omitempty"`     // 如 2MB
+	BandwidthLimitMode string `json:"bandwidthLimitMode,omitempty"` // client | server
+	MaxConns           int    `json:"maxConns,omitempty"`           // 0 = 不限
+	OnConnLimit        string `json:"onConnLimit,omitempty"`        // warn | disable
 }
 
 // Node is one frps endpoint with its own frpc process.

@@ -1616,3 +1616,13 @@ pre.code {
   .card-body { padding: 11px 15px 14px; }
   .card-head { padding: 13px 15px 0; }
 }
+
+/* 本机服务扫描结果 */
+.probe-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0;
+}
+
+.probe-row + .probe-row { border-top: 1px solid var(--border); }

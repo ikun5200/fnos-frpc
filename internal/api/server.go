@@ -64,6 +64,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/nodes/{id}/restart", s.need(s.handleNodeRestart))
 	mux.HandleFunc("POST /api/nodes/{id}/reload", s.need(s.handleNodeReload))
 	mux.HandleFunc("GET /api/nodes/{id}/config", s.need(s.handleNodeConfig))
+	mux.HandleFunc("GET /api/nodes/{id}/probe", s.need(s.handleNodeProbe))
 
 	mux.HandleFunc("POST /api/nodes/{id}/proxies", s.need(s.handleProxyCreate))
 	mux.HandleFunc("PUT /api/nodes/{id}/proxies/{pid}", s.need(s.handleProxyUpdate))

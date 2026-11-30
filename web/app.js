@@ -615,6 +615,7 @@
     return `
       <div class="row">
         <div class="tiny muted grow">${list.filter((p) => p.enabled).length}/${list.length} 个已启用</div>
+        <button class="btn btn-sm" data-action="probe-open" data-id="${n.id}">${icon('search')}扫描本机</button>
         <button class="btn btn-sm btn-primary" data-action="proxy-add" data-id="${n.id}">${icon('plus')}添加代理</button>
       </div>
       <div class="card">
@@ -638,6 +639,8 @@
     const meta = [{ text: s.label, cls: s.cls }];
     if (st && (st.todayIn || st.todayOut)) meta.push({ text: `↓${fmtBytes(st.todayIn)} ↑${fmtBytes(st.todayOut)}` });
     if (st && st.curConns > 0) meta.push({ text: `${st.curConns} 个连接` });
+    if (p.bandwidthLimit) meta.push({ text: `限速 ${p.bandwidthLimit}` });
+    if (p.maxConns > 0) meta.push({ text: `限连 ${p.maxConns}` });
     return `
       <div class="proxy-row" data-action="proxy-edit" data-id="${n.id}" data-pid="${p.id}">
         <span class="dot ${s.cls}" title="${esc(s.label)}"></span>
@@ -999,10 +1002,12 @@
           </div>
           <form id="sheet-form" novalidate>
             <div class="sheet-body">${opts.body || ''}</div>
-            <div class="sheet-foot">
-              <button type="button" class="btn" data-action="sheet-close">取消</button>
-              <button type="submit" class="btn ${opts.danger ? 'btn-danger' : 'btn-primary'}" id="sheet-submit">${esc(opts.submitText || '保存')}</button>
-            </div>
+            ${opts.noSubmit
+              ? `<div class="sheet-foot"><button type="button" class="btn btn-block" data-action="sheet-close">关闭</button></div>`
+              : `<div class="sheet-foot">
+                   <button type="button" class="btn" data-action="sheet-close">取消</button>
+                   <button type="submit" class="btn ${opts.danger ? 'btn-danger' : 'btn-primary'}" id="sheet-submit">${esc(opts.submitText || '保存')}</button>
+                 </div>`}
           </form>
         </div>
       </div>`;
@@ -1016,6 +1021,7 @@
     const form = $('#sheet-form');
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (opts.noSubmit) return;
       const btn = $('#sheet-submit');
       if (btn.disabled) return;
       btn.disabled = true;
@@ -1251,7 +1257,43 @@
             ${field('Basic Auth 密码（可选）', input('httpPassword', v.httpPassword || '', 'autocapitalize="none" spellcheck="false"'))}
           </div>
         </div>
-        ${field('备注（可选）', input('note', v.note || '', 'maxlength="80" placeholder="例如：群晖管理页"'))}
+        <details class="adv" data-hc-section ${isHTTP ? 'hidden' : ''}>
+          <summary>健康检查（frp 原生）</summary>
+          <div class="adv-body">
+            ${field('检查方式', `<select class="select" name="healthCheckType">
+              ${[['', '关闭'], ['tcp', 'TCP 端口'], ['http', 'HTTP 请求']].map(([k, l]) => `<option value="${k}" ${(v.healthCheckType || '') === k ? 'selected' : ''}>${l}</option>`).join('')}
+            </select>`, '只支持 TCP / UDP 代理；本地服务异常时 frpc 会自动摘除代理')}
+            <div data-hc-block="http" ${(v.healthCheckType === 'http') ? '' : 'hidden'}>
+              ${field('检查路径', input('healthCheckPath', v.healthCheckPath || '/', 'placeholder="/healthz" spellcheck="false"'))}
+            </div>
+            <div class="grid-2">
+              ${field('间隔（秒）', input('healthCheckInterval', v.healthCheckInterval || 10, 'type="number" inputmode="numeric" min="1" max="3600"'))}
+              ${field('超时（秒）', input('healthCheckTimeout', v.healthCheckTimeout || 3, 'type="number" inputmode="numeric" min="1" max="60"'))}
+            </div>
+            ${field('连续失败次数', input('healthCheckMaxFailed', v.healthCheckMaxFailed || 3, 'type="number" inputmode="numeric" min="1" max="100"'))}
+          </div>
+        </details>
+
+        <details class="adv">
+          <summary>限速与连接数</summary>
+          <div class="adv-body">
+            <div class="grid-2">
+              ${field('带宽限制', input('bandwidthLimit', v.bandwidthLimit || '', 'placeholder="如 2MB，留空不限" spellcheck="false"'), '支持 KB / MB / GB')}
+              ${field('限速生效侧', `<select class="select" name="bandwidthLimitMode">
+                ${[['client', '客户端'], ['server', '服务端']].map(([k, l]) => `<option value="${k}" ${(v.bandwidthLimitMode || 'client') === k ? 'selected' : ''}>${l}</option>`).join('')}
+              </select>`)}
+            </div>
+            <div class="grid-2">
+              ${field('连接数上限', input('maxConns', v.maxConns || 0, 'type="number" inputmode="numeric" min="0" max="100000"'), '0 = 不限')}
+              ${field('超限动作', `<select class="select" name="onConnLimit">
+                ${[['warn', '仅提醒'], ['disable', '自动停用']].map(([k, l]) => `<option value="${k}" ${(v.onConnLimit || 'warn') === k ? 'selected' : ''}>${l}</option>`).join('')}
+              </select>`)}
+            </div>
+            <p class="tiny" style="margin:0">连接数从 frps 面板读取；节点设置里填了 frps 面板地址后，超限才会生效。</p>
+          </div>
+        </details>
+
+        ${field('备注（可选）', input('note', v.note || '', 'maxlength="80" placeholder="例如：飞牛管理页"'))}
         ${toggle('enabled', v.enabled ?? true, '启用这个代理')}
         <p class="tiny muted" style="margin:0">host 网络模式下，127.0.0.1 就是 NAS 本机；填其他设备用局域网 IP。</p>
       </div>`;
@@ -1280,6 +1322,15 @@
       hostHeaderRewrite: val('hostHeaderRewrite'),
       httpUser: val('httpUser'),
       httpPassword: fd.get('httpPassword') ?? '',
+      healthCheckType: val('healthCheckType'),
+      healthCheckPath: val('healthCheckPath'),
+      healthCheckInterval: num('healthCheckInterval', 10),
+      healthCheckTimeout: num('healthCheckTimeout', 3),
+      healthCheckMaxFailed: num('healthCheckMaxFailed', 3),
+      bandwidthLimit: val('bandwidthLimit'),
+      bandwidthLimitMode: val('bandwidthLimitMode') || 'client',
+      maxConns: num('maxConns', 0),
+      onConnLimit: val('onConnLimit') || 'warn',
       note: val('note'),
       enabled: fd.has('enabled'),
       id: base?.id || '',
@@ -1287,16 +1338,28 @@
   }
 
   function openProxySheet(node, proxy) {
+    const isEdit = Boolean(proxy && proxy.id);
     openSheet({
-      title: proxy ? `编辑代理 · ${proxy.name}` : '添加代理',
+      title: isEdit ? `编辑代理 · ${proxy.name}` : '添加代理',
       body: proxyFormBody(proxy, node),
-      submitText: proxy ? '保存' : '添加',
+      submitText: isEdit ? '保存' : '添加',
       onMount: (form) => {
         const sel = form.querySelector('select[name=type]');
+        const hc = form.querySelector('select[name=healthCheckType]');
+        const syncHc = () => {
+          form.querySelectorAll('[data-hc-block]').forEach((el) => {
+            el.hidden = el.dataset.hcBlock !== (hc?.value || '');
+          });
+        };
+        hc?.addEventListener('change', syncHc);
+        syncHc();
         const sync = () => {
           const isHTTP = sel.value === 'http' || sel.value === 'https';
           form.querySelectorAll('[data-type-block]').forEach((el) => {
             el.hidden = (el.dataset.typeBlock === 'http') !== isHTTP;
+          });
+          form.querySelectorAll('[data-hc-section]').forEach((el) => {
+            el.hidden = isHTTP;
           });
         };
         sel.addEventListener('change', sync);
@@ -1310,7 +1373,7 @@
       },
       onSubmit: async (form) => {
         const payload = proxyFromForm(form, proxy || {}, node.id);
-        if (proxy) {
+        if (isEdit) {
           await api(`/api/nodes/${encodeURIComponent(node.id)}/proxies/${encodeURIComponent(proxy.id)}`, { method: 'PUT', body: payload });
         } else {
           await api(`/api/nodes/${encodeURIComponent(node.id)}/proxies`, { method: 'POST', body: payload });
@@ -1318,7 +1381,7 @@
         S.sig = '';
         S.config.nodeId = null;
         await loadState();
-        toast(proxy ? '代理已保存' : '代理已添加', 'ok');
+        toast(isEdit ? '代理已保存' : '代理已添加', 'ok');
       },
     });
   }
@@ -1341,6 +1404,60 @@
     } catch (e) {
       if (out) out.textContent = e.message;
     }
+  }
+
+  /* ---------------- 本机服务扫描 ---------------- */
+  function openProbeSheet(node) {
+    openSheet({
+      title: '扫描本机服务',
+      noSubmit: true,
+      body: '<div id="probe-body"></div>',
+      onMount: () => loadProbe(node),
+    });
+  }
+
+  async function loadProbe(node) {
+    const box = document.getElementById('probe-body');
+    if (!box) return;
+    box.innerHTML = `<div class="empty">${icon('search')}<p>正在扫描本机端口…</p><p class="tiny">识别网页标题与服务类型，最多十几秒</p></div>`;
+    try {
+      const res = await api(`/api/nodes/${encodeURIComponent(node.id)}/probe`);
+      const list = res.services || [];
+      if (!list.length) {
+        box.innerHTML = `<div class="empty">${icon('alert')}<p>没有发现可识别的监听端口</p><p class="tiny">面板需要 host 网络才能看到 NAS 本机服务</p><button class="btn btn-sm" data-action="probe-refresh" data-id="${node.id}">重新扫描</button></div>`;
+        return;
+      }
+      box.innerHTML = `
+        <div class="row" style="margin:2px 0 8px">
+          <span class="tiny muted grow">发现 ${list.length} 个监听端口</span>
+          <button class="btn btn-sm" data-action="probe-refresh" data-id="${node.id}">重新扫描</button>
+        </div>
+        ${list.map((s) => probeRow(node, s)).join('')}`;
+    } catch (e) {
+      box.innerHTML = `<div class="empty">${icon('alert')}<p>扫描失败</p><p class="tiny">${esc(e.message)}</p><button class="btn btn-sm" data-action="probe-refresh" data-id="${node.id}">重试</button></div>`;
+    }
+  }
+
+  function probeRow(node, s) {
+    const proto = s.protocol === 'https' ? 'HTTPS' : s.protocol === 'http' ? 'HTTP' : s.protocol === 'ssh' ? 'SSH' : 'TCP';
+    const bits = [`127.0.0.1:${s.port}`];
+    if (s.title) bits.push(s.title);
+    else if (s.banner) bits.push(s.banner);
+    if (s.certDays > 0) bits.push(`证书 ${s.certDays} 天`);
+    return `
+      <div class="probe-row">
+        <div class="grow">
+          <div class="proxy-name">
+            <span class="name">${esc(s.service)}</span>
+            <span class="badge badge-type">${proto}</span>
+            ${s.alreadyProxied ? '<span class="badge">已配置</span>' : ''}
+          </div>
+          <div class="proxy-sub">${esc(bits.join(' · '))}</div>
+        </div>
+        ${s.alreadyProxied
+          ? `<span class="tiny muted nowrap">${esc(s.proxyName || '')}</span>`
+          : `<button class="btn btn-sm btn-primary" data-action="probe-add" data-id="${node.id}" data-port="${s.port}" data-name="${esc(s.suggestName)}" data-remote="${s.suggestRemotePort || ''}" data-service="${esc(s.service)}">添加</button>`}
+      </div>`;
   }
 
   /* ---------------- 动作 ---------------- */
@@ -1386,6 +1503,27 @@
         case 'proxy-add':
           if (node) openProxySheet(node, null);
           return;
+        case 'probe-open':
+          if (node) openProbeSheet(node);
+          return;
+        case 'probe-refresh':
+          if (node) loadProbe(node);
+          return;
+        case 'probe-add': {
+          if (!node) return;
+          const port = Number(el.dataset.port);
+          closeSheet();
+          openProxySheet(node, {
+            name: el.dataset.name || `port-${port}`,
+            type: 'tcp',
+            localIP: '127.0.0.1',
+            localPort: port,
+            remotePort: Number(el.dataset.remote) || 0,
+            enabled: true,
+            note: el.dataset.service || '',
+          });
+          return;
+        }
         case 'proxy-edit': {
           const p = node?.proxies.find((x) => x.id === el.dataset.pid);
           if (node && p) openProxySheet(node, p);

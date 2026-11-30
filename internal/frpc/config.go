@@ -90,10 +90,42 @@ func RenderConfig(n store.Node, s store.Settings) string {
 		w("localIP = %s", q(ip))
 		w("localPort = %d", p.LocalPort)
 
+		if p.BandwidthLimit != "" {
+			w("transport.bandwidthLimit = %s", q(p.BandwidthLimit))
+			mode := p.BandwidthLimitMode
+			if mode != "server" {
+				mode = "client"
+			}
+			w("transport.bandwidthLimitMode = %s", q(mode))
+		}
+
 		switch p.Type {
 		case "tcp", "udp":
 			if p.RemotePort > 0 {
 				w("remotePort = %d", p.RemotePort)
+			}
+			if p.HealthCheckType == "tcp" || p.HealthCheckType == "http" {
+				w("healthCheck.type = %s", q(p.HealthCheckType))
+				if p.HealthCheckType == "http" {
+					path := p.HealthCheckPath
+					if path == "" {
+						path = "/"
+					}
+					w("healthCheck.path = %s", q(path))
+				}
+				iv, to, mf := p.HealthCheckInterval, p.HealthCheckTimeout, p.HealthCheckMaxFailed
+				if iv <= 0 {
+					iv = 10
+				}
+				if to <= 0 {
+					to = 3
+				}
+				if mf <= 0 {
+					mf = 3
+				}
+				w("healthCheck.intervalSeconds = %d", iv)
+				w("healthCheck.timeoutSeconds = %d", to)
+				w("healthCheck.maxFailed = %d", mf)
 			}
 		case "http", "https":
 			if len(p.CustomDomains) > 0 {

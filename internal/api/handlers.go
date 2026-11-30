@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ikun5200/fnos-frpc/internal/frpc"
+	"github.com/ikun5200/fnos-frpc/internal/probe"
 	"github.com/ikun5200/fnos-frpc/internal/store"
 	"github.com/ikun5200/fnos-frpc/internal/system"
 )
@@ -444,6 +445,8 @@ func (s *Server) handleNodeConfig(w http.ResponseWriter, r *http.Request) {
 
 // ---------- proxies ----------
 
+var bandwidthRe = regexp.MustCompile(`^\d+(\.\d+)?(KB|MB|GB)$`)
+
 func validateProxy(p *store.Proxy) error {
 	p.Name = strings.TrimSpace(p.Name)
 	p.LocalIP = strings.TrimSpace(p.LocalIP)
@@ -478,6 +481,46 @@ func validateProxy(p *store.Proxy) error {
 		}
 	default:
 		return errors.New("代理类型无效")
+	}
+
+	switch p.HealthCheckType {
+	case "":
+	case "tcp", "http":
+		if p.Type != "tcp" && p.Type != "udp" {
+			return errors.New("健康检查只支持 TCP / UDP 代理")
+		}
+		if p.HealthCheckInterval < 0 || p.HealthCheckInterval > 3600 {
+			return errors.New("健康检查间隔无效")
+		}
+		if p.HealthCheckTimeout < 0 || p.HealthCheckTimeout > 60 {
+			return errors.New("健康检查超时无效")
+		}
+		if p.HealthCheckMaxFailed < 0 || p.HealthCheckMaxFailed > 100 {
+			return errors.New("健康检查失败次数无效")
+		}
+		if p.HealthCheckType == "http" && p.HealthCheckPath != "" && !strings.HasPrefix(p.HealthCheckPath, "/") {
+			return errors.New("健康检查路径需以 / 开头")
+		}
+	default:
+		return errors.New("健康检查类型无效")
+	}
+
+	p.BandwidthLimit = strings.ToUpper(strings.TrimSpace(p.BandwidthLimit))
+	if p.BandwidthLimit != "" && !bandwidthRe.MatchString(p.BandwidthLimit) {
+		return errors.New("限速格式示例：2MB、500KB、1GB")
+	}
+	switch p.BandwidthLimitMode {
+	case "", "client", "server":
+	default:
+		return errors.New("限速模式无效")
+	}
+	if p.MaxConns < 0 || p.MaxConns > 100000 {
+		return errors.New("连接数上限需在 0-100000 之间")
+	}
+	switch p.OnConnLimit {
+	case "", "warn", "disable":
+	default:
+		return errors.New("超限动作无效")
 	}
 	return nil
 }
@@ -1012,4 +1055,41 @@ func (s *Server) handleUpgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": ver})
+}
+
+// handleNodeProbe scans listening ports on this host and fingerprints them.
+func (s *Server) handleNodeProbe(w http.ResponseWriter, r *http.Request) {
+	n, ok := s.loadNode(w, r)
+	if !ok {
+		return
+	}
+	exclude := map[int]bool{}
+	panelPort := 7400
+	if v := os.Getenv("PANEL_PORT"); v != "" {
+		if p, err := strconv.Atoi(v); err == nil {
+			panelPort = p
+		}
+	}
+	exclude[panelPort] = true
+	for _, x := range s.st.Nodes() {
+		if x.AdminPort > 0 {
+			exclude[x.AdminPort] = true
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	services := probe.Scan(ctx, exclude)
+
+	used := map[int]string{}
+	for _, p := range n.Proxies {
+		used[p.LocalPort] = p.Name
+	}
+	for i := range services {
+		if name, ok := used[services[i].Port]; ok {
+			services[i].AlreadyProxied = true
+			services[i].ProxyName = name
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"services": services})
 }
