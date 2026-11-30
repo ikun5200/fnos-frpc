@@ -424,6 +424,8 @@ func (m *Manager) Remove(id string) {
 	delete(m.runtime, id)
 	m.mu.Unlock()
 	_ = os.RemoveAll(filepath.Join(m.st.Dir(), "configs", id))
+	_ = os.Remove(m.LogPath(id))
+	_ = os.Remove(m.LogPath(id) + ".1")
 	m.logs.Clear(id)
 }
 
