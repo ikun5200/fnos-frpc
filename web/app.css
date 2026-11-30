@@ -1605,3 +1605,14 @@ pre.code {
   .sheet-body { scrollbar-width: none; }
   .sheet-body::-webkit-scrollbar { display: none; }
 }
+
+/* 小屏更紧凑一点，尤其让概览首屏尽量放得下节点卡片 */
+@media (max-width: 639px) {
+  .view > .fade-in { gap: 10px; }
+  .stat { padding: 12px 13px 11px; }
+  .stat-value { font-size: 23px; }
+  .mini-grid { gap: 12px 14px; }
+  .empty { padding: 26px 12px 22px; }
+  .card-body { padding: 11px 15px 14px; }
+  .card-head { padding: 13px 15px 0; }
+}
