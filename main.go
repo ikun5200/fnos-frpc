@@ -112,17 +112,33 @@ func main() {
 
 func localIPs() []string {
 	var out []string
-	addrs, err := net.InterfaceAddrs()
+	ifaces, err := net.Interfaces()
 	if err != nil {
 		return []string{"127.0.0.1"}
 	}
-	for _, a := range addrs {
-		ipnet, ok := a.(*net.IPNet)
-		if !ok || ipnet.IP.IsLoopback() {
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
 		}
-		if v4 := ipnet.IP.To4(); v4 != nil {
-			out = append(out, v4.String())
+		name := iface.Name
+		// Skip container/bridge/VPN plumbing; keep real LAN and tunnel links.
+		if strings.HasPrefix(name, "docker") || strings.HasPrefix(name, "veth") ||
+			strings.HasPrefix(name, "br-") || strings.HasPrefix(name, "virbr") ||
+			strings.HasPrefix(name, "dummy") {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			ipnet, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			if v4 := ipnet.IP.To4(); v4 != nil {
+				out = append(out, v4.String())
+			}
 		}
 	}
 	if len(out) == 0 {
