@@ -1354,9 +1354,14 @@
 
   function openProxySheet(node, proxy) {
     const isEdit = Boolean(proxy && proxy.id);
+    const deleteBlock = isEdit
+      ? `<div class="hr"></div>
+         <button type="button" class="btn btn-danger btn-block" data-action="proxy-delete"
+           data-id="${node.id}" data-pid="${proxy.id}">删除这个代理</button>`
+      : '';
     openSheet({
-      title: isEdit ? `编辑代理 · ${proxy.name}` : '添加代理',
-      body: proxyFormBody(proxy, node),
+      title: isEdit ? `编辑代理 · ${proxy.note || proxy.name}` : '添加代理',
+      body: proxyFormBody(proxy, node) + deleteBlock,
       submitText: isEdit ? '保存' : '添加',
       onMount: (form) => {
         const sel = form.querySelector('select[name=type]');
@@ -1524,6 +1529,20 @@
         case 'probe-refresh':
           if (node) loadProbe(node);
           return;
+        case 'proxy-delete': {
+          const p = node?.proxies.find((x) => x.id === el.dataset.pid);
+          if (!node || !p) return;
+          const label = p.note ? `${p.note}（${p.name}）` : p.name;
+          const ok = await confirmDialog('删除代理', `确定删除「${label}」？会把这条穿透规则从 frpc 配置里移除，其它代理不受影响。`, '删除', true);
+          if (!ok) return;
+          closeSheet();
+          await api(`/api/nodes/${encodeURIComponent(node.id)}/proxies/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+          S.sig = '';
+          S.config.nodeId = null;
+          await loadState();
+          toast('代理已删除', 'ok');
+          return;
+        }
         case 'probe-add': {
           if (!node) return;
           const port = Number(el.dataset.port);
