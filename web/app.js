@@ -646,7 +646,9 @@
         <span class="dot ${s.cls}" title="${esc(s.label)}"></span>
         <div class="proxy-main">
           <div class="proxy-name">
-            <span class="name">${esc(p.name)}</span>
+            ${p.note
+              ? `<span class="name">${esc(p.note)}</span><span class="id-tag">ID:${esc(p.name)}</span>`
+              : `<span class="name">${esc(p.name)}</span>`}
             <span class="badge badge-type">${esc(p.type)}</span>
           </div>
           <div class="proxy-sub">${esc(proxyDestination(p))}</div>
