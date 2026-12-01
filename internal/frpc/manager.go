@@ -412,7 +412,17 @@ func (m *Manager) SyncNode(n store.Node, old store.Node) {
 		_, _ = WriteConfig(m.st.Dir(), n, m.st.Settings())
 		return
 	}
-	if old.ID != "" && (old.AdminPort != n.AdminPort || old.ServerAddr != n.ServerAddr || old.ServerPort != n.ServerPort || old.Protocol != n.Protocol) {
+	// These fields only take effect when frpc logs in again, so a hot reload
+	// is not enough: restart the process when any of them changes.
+	critical := old.ID != "" && (old.AdminPort != n.AdminPort ||
+		old.ServerAddr != n.ServerAddr || old.ServerPort != n.ServerPort ||
+		old.User != n.User || old.AuthMethod != n.AuthMethod || old.Token != n.Token ||
+		old.OIDCClientID != n.OIDCClientID || old.OIDCClientSecret != n.OIDCClientSecret ||
+		old.OIDCAudience != n.OIDCAudience || old.TLSEnable != n.TLSEnable ||
+		old.TLSServerName != n.TLSServerName || old.Protocol != n.Protocol ||
+		old.TCPMux != n.TCPMux || old.PoolCount != n.PoolCount ||
+		old.HeartbeatInterval != n.HeartbeatInterval || old.HeartbeatTimeout != n.HeartbeatTimeout)
+	if critical {
 		_ = m.Restart(n.ID)
 		return
 	}
