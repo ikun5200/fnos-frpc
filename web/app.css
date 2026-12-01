@@ -1637,3 +1637,4 @@ pre.code {
   color: var(--text-3);
   white-space: nowrap;
 }
+.proxy-name .name { min-width: 0; }
