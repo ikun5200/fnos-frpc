@@ -69,7 +69,12 @@ webServer.user = "admin"
 webServer.password = "换成你的密码"
 ```
 
-在面板「添加节点」里填写 frps 地址、端口、token；要做 HTTP 代理时，再填 frps 面板地址（如 `http://1.2.3.4:7500`）和账号密码。
+在面板「添加节点」里填写 frps 地址、端口、认证信息：
+
+- 自建 frps 用 `auth.token`：认证方式选 **Token**，填 Token。
+- 部分服务商把凭证放在 `user = "..."`：认证方式选 **无认证**，把值填到 **用户 user**，Token 留空。
+- 服务商配置里如果还有 `transport.useEncryption` / `useCompression`，在代理的「加密与压缩」里对应打开。
+- 要做 HTTP 代理时，再填 frps 面板地址（如 `http://1.2.3.4:7500`）和账号密码。
 
 ## 面板功能
 

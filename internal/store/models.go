@@ -36,6 +36,10 @@ type Proxy struct {
 	BandwidthLimitMode string `json:"bandwidthLimitMode,omitempty"` // client | server
 	MaxConns           int    `json:"maxConns,omitempty"`           // 0 = 不限
 	OnConnLimit        string `json:"onConnLimit,omitempty"`        // warn | disable
+
+	// 部分服务商要求开启（frp 原生）
+	UseEncryption  bool `json:"useEncryption,omitempty"`
+	UseCompression bool `json:"useCompression,omitempty"`
 }
 
 // Node is one frps endpoint with its own frpc process.
@@ -46,6 +50,7 @@ type Node struct {
 
 	ServerAddr string `json:"serverAddr"`
 	ServerPort int    `json:"serverPort"`
+	User       string `json:"user,omitempty"`
 
 	AuthMethod       string `json:"authMethod"` // token | oidc | none
 	Token            string `json:"token"`

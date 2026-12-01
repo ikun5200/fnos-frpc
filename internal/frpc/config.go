@@ -18,6 +18,9 @@ func RenderConfig(n store.Node, s store.Settings) string {
 
 	w("serverAddr = %s", q(n.ServerAddr))
 	w("serverPort = %d", n.ServerPort)
+	if n.User != "" {
+		w("user = %s", q(n.User))
+	}
 	w("loginFailExit = false")
 	w("")
 
@@ -89,6 +92,13 @@ func RenderConfig(n store.Node, s store.Settings) string {
 		}
 		w("localIP = %s", q(ip))
 		w("localPort = %d", p.LocalPort)
+
+		if p.UseEncryption {
+			w("transport.useEncryption = true")
+		}
+		if p.UseCompression {
+			w("transport.useCompression = true")
+		}
 
 		if p.BandwidthLimit != "" {
 			w("transport.bandwidthLimit = %s", q(p.BandwidthLimit))

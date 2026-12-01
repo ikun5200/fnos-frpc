@@ -1100,6 +1100,7 @@
             <option value="oidc" ${auth === 'oidc' ? 'selected' : ''}>OIDC</option>
             <option value="none" ${auth === 'none' ? 'selected' : ''}>无认证</option>
           </select>`)}
+        ${field('用户 user（可选）', input('user', v.user || '', 'placeholder="服务商配置里的 user = ..." autocapitalize="none" spellcheck="false"'), '服务商把 user 当认证时填这里：认证方式选「无认证」、Token 留空')}
         <div data-auth-block="token" class="form-grid" ${auth === 'token' ? '' : 'hidden'}>
           ${field('Token', input('token', v.token || '', 'placeholder="frps.toml 里的 auth.token" autocapitalize="none" spellcheck="false"'))}
         </div>
@@ -1160,6 +1161,7 @@
       note: val('note'),
       serverAddr: val('serverAddr'),
       serverPort: num('serverPort', 7000),
+      user: val('user'),
       authMethod: val('authMethod') || 'token',
       token: fd.get('token') ?? '',
       oidcClientID: val('oidcClientID'),
@@ -1293,6 +1295,15 @@
           </div>
         </details>
 
+        <details class="adv">
+          <summary>加密与压缩</summary>
+          <div class="adv-body">
+            ${toggle('useEncryption', v.useEncryption ?? false, '使用加密 transport.useEncryption')}
+            ${toggle('useCompression', v.useCompression ?? false, '使用压缩 transport.useCompression')}
+            <p class="tiny" style="margin:0">服务商配置里有这两行时才需要打开；启动报错就关掉。</p>
+          </div>
+        </details>
+
         ${field('备注（可选）', input('note', v.note || '', 'maxlength="80" placeholder="例如：飞牛管理页"'))}
         ${toggle('enabled', v.enabled ?? true, '启用这个代理')}
         <p class="tiny muted" style="margin:0">host 网络模式下，127.0.0.1 就是 NAS 本机；填其他设备用局域网 IP。</p>
@@ -1331,6 +1342,8 @@
       bandwidthLimitMode: val('bandwidthLimitMode') || 'client',
       maxConns: num('maxConns', 0),
       onConnLimit: val('onConnLimit') || 'warn',
+      useEncryption: fd.has('useEncryption'),
+      useCompression: fd.has('useCompression'),
       note: val('note'),
       enabled: fd.has('enabled'),
       id: base?.id || '',
